@@ -1,145 +1,85 @@
-# Telegram Whisper Bot
+# Бот для расшифровки интервью и встреч
 
-A production-ready Telegram bot that transcribes Russian audio (voice messages, interviews, phone calls) using any OpenAI-compatible Whisper API endpoint.
+Telegram-бот, который превращает запись разговора в текст с разбивкой по спикерам. Отправьте ему голосовое, аудиофайл или видео встречи и получите файл `.md`.
 
----
+## Зачем это консультанту
 
-## Features
+- Расшифровать интервью с сотрудниками клиента и не вести подробный конспект во время разговора.
+- Получить текст встречи из записи Zoom.
+- Передать расшифровку языковой модели для протокола, списка проблем или отчёта.
 
-- Accepts voice messages, audio attachments, and documents (`.mp3`, `.m4a`, `.wav`, `.ogg`, `.oga`)
-- Converts `.oga` / `.ogg` (Telegram voice) to mp3 via **ffmpeg** before sending to the API
-- Forces `language=ru` for best Russian transcription quality
-- Configurable file-size guard (default 100 MB)
-- Supports both **long polling** and **webhook** modes
-- All config via environment variables — no cloud dependency
+## Что умеет
 
----
+- Принимает голосовые, видеосообщения, аудио (`.mp3`, `.m4a`, `.wav`, `.ogg`, `.aac`, `.flac`, `.opus`, `.wma`) и видео (`.mp4`, `.mov`, `.mkv`, `.webm`, `.avi`, `.m4v`). Из видео сам извлекает звук.
+- Спрашивает язык записи и число спикеров.
+- Присылает файл `.md`, где реплики разделены по спикерам.
+- Обрабатывает файлы до 500 МБ, предел меняется в настройках.
+- Работает только для тех, кому вы открыли доступ.
 
-## Quick Start
+## Куда уходят данные
 
-### 1. Create a Telegram bot token
+Запись проходит через Telegram и отправляется в облачный сервис [AssemblyAI](https://www.assemblyai.com/), где и распознаётся. Бот удаляет свои временные файлы после обработки, но не удаляет запись и расшифровку из AssemblyAI.
 
-1. Open Telegram and start a chat with [@BotFather](https://t.me/BotFather).
-2. Send `/newbot` and follow the prompts.
-3. Copy the token (looks like `123456:ABC-DEF…`).
+Перед записью разговора получите согласие собеседника. Если договор с клиентом запрещает передавать данные внешним сервисам, не отправляйте такие записи боту.
 
-### 2. Set environment variables
+## Что понадобится
 
-Copy the example env file and fill in your values:
+- Компьютер или сервер с [Docker](https://docs.docker.com/get-started/get-docker/). Бот отвечает, пока он включён.
+- Токен бота от [@BotFather](https://t.me/BotFather).
+- `API_ID` и `API_HASH` вашего аккаунта Telegram со страницы [my.telegram.org](https://my.telegram.org). Они нужны, чтобы бот принимал большие файлы.
+- Ключ [AssemblyAI](https://www.assemblyai.com/). Распознавание платное, цены смотрите на сайте сервиса.
+
+## Установка
 
 ```bash
+git clone https://github.com/AlexB0nch/telegram-transcription-bot.git
+cd telegram-transcription-bot
 cp .env.example .env
-# edit .env and set TELEGRAM_BOT_TOKEN, WHISPER_API_URL, WHISPER_API_KEY
 ```
 
-Minimum required variables:
+Заполните в `.env` обязательные поля:
 
-| Variable | Description |
-|---|---|
-| `TELEGRAM_BOT_TOKEN` | Token from BotFather |
-| `WHISPER_API_URL` | Full URL, e.g. `https://api.openai.com/v1/audio/transcriptions` |
-| `WHISPER_API_KEY` | Bearer API key for the Whisper endpoint |
+| Поле | Что вписать |
+| --- | --- |
+| `TELEGRAM_BOT_TOKEN` | Токен от BotFather |
+| `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` | Данные с my.telegram.org |
+| `ASSEMBLYAI_API_KEY` | Ключ AssemblyAI |
+| `ADMIN_IDS` | Ваш логин в Telegram, например `@ivanov` |
 
-All optional variables with their defaults are documented in `.env.example`.
+Поле `ADMIN_IDS` лучше заполнить сразу: если оно пустое, администратором станет первый, кто напишет боту. В файле-примере эта строка начинается с `#`, уберите этот знак.
 
----
-
-## Running Locally (without Docker)
-
-**Prerequisites:** Python 3.10+, `ffmpeg` installed and on `$PATH`.
+Запустите:
 
 ```bash
-# Install dependencies (Poetry)
-pip install poetry
-poetry install --only main
-
-# Run
-python -m bot.main
-```
-
----
-
-## Running via Docker Compose
-
-```bash
-# Build and start
 docker compose up -d --build
-
-# Follow logs
-docker compose logs -f
-
-# Stop
-docker compose down
 ```
 
-The `.env` file is automatically mounted into the container.
+Журнал работы: `docker compose logs -f`. Остановить: `docker compose down`.
 
----
+## Как пользоваться
 
-## Switching Between Polling and Webhook
+1. Отправьте боту запись.
+2. Выберите язык и число спикеров.
+3. Дождитесь файла с расшифровкой.
 
-### Long Polling (default, no public URL needed)
+Если доступа нет, бот сообщит об этом и отправит запрос администратору.
 
-```ini
-USE_WEBHOOK=false
-```
+| Команда администратора | Что делает |
+| --- | --- |
+| `/users` | Показать, у кого есть доступ |
+| `/add @логин` | Открыть доступ |
+| `/remove @логин` | Закрыть доступ |
 
-### Webhook (requires a public HTTPS URL)
+## Дополнительные настройки
 
-```ini
-USE_WEBHOOK=true
-WEBHOOK_URL=https://your.public.domain.com
-WEBAPP_HOST=0.0.0.0
-WEBAPP_PORT=8080
-```
+| Поле | По умолчанию | Что меняет |
+| --- | --- | --- |
+| `ASSEMBLYAI_LANGUAGE` | `ru` | Язык, если он не выбран |
+| `ASSEMBLYAI_TIMEOUT` | `900` | Сколько секунд ждать ответа на запрос к AssemblyAI |
+| `DIARIZE` | `true` | Разделять ли текст по спикерам |
+| `SPEAKERS_EXPECTED` | `0` | Число спикеров, `0` означает автоматически |
+| `MAX_FILE_MB` | `500` | Предельный размер файла в мегабайтах |
 
-The bot registers the webhook automatically at startup at:
-```
-https://your.public.domain.com/webhook/<BOT_TOKEN>
-```
+## Лицензия
 
-If you run behind an nginx/Caddy reverse proxy, forward traffic on that path to `WEBAPP_PORT`.
-
----
-
-## Project Structure
-
-```
-telegram-whisper-bot/
-├── bot/
-│   ├── __init__.py
-│   ├── config.py          # env-var configuration
-│   ├── whisper_client.py  # async Whisper HTTP client
-│   ├── handlers.py        # Telegram update handlers
-│   ├── utils.py           # temp files, audio conversion
-│   └── main.py            # entrypoint
-├── Dockerfile
-├── docker-compose.yml
-├── pyproject.toml
-├── .env.example
-└── README.md
-```
-
----
-
-## Adding Speaker Diarization Later
-
-`WhisperClient.transcribe()` returns a `TranscriptionResult` dataclass that stores both the plain `text` and the full `raw` JSON response from the API. When your Whisper endpoint starts returning speaker labels, simply read them from `result.raw` in `handlers.py` — no changes needed to the HTTP client itself.
-
----
-
-## Environment Variable Reference
-
-| Variable | Required | Default | Description |
-|---|---|---|---|
-| `TELEGRAM_BOT_TOKEN` | ✅ | — | Telegram bot token |
-| `WHISPER_API_URL` | ✅ | — | Whisper endpoint URL |
-| `WHISPER_API_KEY` | ✅ | — | API key (Bearer) |
-| `WHISPER_MODEL` | | `whisper-1` | Model name sent to the API |
-| `WHISPER_LANGUAGE` | | `ru` | Language code for transcription |
-| `MAX_FILE_MB` | | `100` | Max file size in MB |
-| `WHISPER_TIMEOUT` | | `600` | HTTP timeout in seconds |
-| `USE_WEBHOOK` | | `false` | `true` to enable webhook mode |
-| `WEBHOOK_URL` | | — | Public base URL for webhook |
-| `WEBAPP_HOST` | | `0.0.0.0` | Bind host for webhook server |
-| `WEBAPP_PORT` | | `8080` | Bind port for webhook server |
+[MIT](LICENSE): можно использовать, менять и распространять с сохранением текста лицензии.
